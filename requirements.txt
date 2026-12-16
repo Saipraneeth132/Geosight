@@ -9,3 +9,8 @@ torch
 onnxruntime
 pystac-client
 pytest
+pyproj
+scikit-learn
+httpx
+onnx
+onnxscript
