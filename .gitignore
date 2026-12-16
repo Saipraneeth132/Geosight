@@ -1,0 +1,72 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.Python
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Node
+node_modules/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Model weights / large artifacts
+*.h5
+*.hdf5
+*.pth
+*.pt
+*.onnx
+*.ckpt
+*.pb
+*.tflite
+
+# Data / outputs (large)
+data/
+datasets/
+raw/
+downloads/
+results/
+output/
+outputs/
+runs/
+logs/
+tmp/
+.cache/
+
+# Large rasters / imagery (keep small samples tracked)
+*.tif
+*.tiff
+*.jp2
+*.nc
+*.hdf
+!samples/*.tif
+!samples/*.tiff
+!samples/*.png
+!samples/*.jpg
+!samples/*.json
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local scratch
+*.log

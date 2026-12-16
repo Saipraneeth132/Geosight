@@ -1,0 +1,11 @@
+﻿fastapi
+uvicorn
+python-multipart
+rasterio
+numpy
+pillow
+opencv-python-headless
+torch
+onnxruntime
+pystac-client
+pytest
