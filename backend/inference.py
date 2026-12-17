@@ -10,8 +10,8 @@ import onnxruntime as ort
 import rasterio
 from PIL import Image
 from rasterio import features
-from rasterio.transform import xy
 from rasterio.transform import Affine
+from rasterio.warp import transform_bounds, transform_geom
 
 from backend.spectral import encode_png_base64
 
@@ -54,6 +54,19 @@ def _load_rgb_image(path: str | Path) -> np.ndarray:
     else:
         img = Image.open(path).convert("RGB")
         return np.array(img, dtype=np.uint8)
+
+
+def compute_wgs84_bounds_from_raster(path: str | Path) -> list[list[float]] | None:
+    path = Path(path)
+    if path.suffix.lower() not in {".tif", ".tiff"}:
+        return None
+    with rasterio.open(path) as src:
+        if src.crs is None:
+            return None
+        west, south, east, north = transform_bounds(
+            src.crs, "EPSG:4326", *src.bounds, densify_pts=21
+        )
+    return [[float(south), float(west)], [float(north), float(east)]]
 
 
 def _load_rgb_with_transform(path: str | Path) -> tuple[np.ndarray, Affine | None, str | None]:
@@ -112,10 +125,15 @@ def mask_to_color(mask: np.ndarray) -> np.ndarray:
     return rgba
 
 
-def mask_to_geojson(mask: np.ndarray, transform: Affine | None = None) -> dict[str, Any]:
+def mask_to_geojson(
+    mask: np.ndarray,
+    transform: Affine | None = None,
+    source_crs: str | None = None,
+) -> dict[str, Any]:
     """Extract per-class building damage polygons as GeoJSON FeatureCollection.
 
-    Background (0) is excluded. If no geotransform is provided, pixel coordinates are used.
+    Background (0) is excluded. Geometries are emitted in WGS84 when a source CRS
+    is provided (so they align on Leaflet). Otherwise pixel/local coordinates are used.
     """
     features_out = []
     for cls in [1, 2, 3, 4]:
@@ -126,6 +144,11 @@ def mask_to_geojson(mask: np.ndarray, transform: Affine | None = None) -> dict[s
         for geom, value in shapes:
             if int(value) != 1:
                 continue
+            out_geom = (
+                transform_geom(source_crs, "EPSG:4326", geom, precision=6)
+                if source_crs
+                else geom
+            )
             features_out.append(
                 {
                     "type": "Feature",
@@ -133,7 +156,7 @@ def mask_to_geojson(mask: np.ndarray, transform: Affine | None = None) -> dict[s
                         "class_id": int(cls),
                         "class_name": CLASS_NAMES[cls],
                     },
-                    "geometry": geom,
+                    "geometry": out_geom,
                 }
             )
     return {"type": "FeatureCollection", "features": features_out}
@@ -196,15 +219,18 @@ class DamageONNXInference:
         total_building_pixels = int(np.sum(pred_mask > 0))
 
         color_mask = mask_to_color(pred_mask)
-        geojson = mask_to_geojson(pred_mask, transform=out_transform)
+        geojson = mask_to_geojson(pred_mask, transform=out_transform, source_crs=crs)
         for feat in geojson["features"]:
-            feat["properties"]["crs"] = crs
+            feat["properties"]["crs"] = "EPSG:4326" if crs else None
+
+        bounds = compute_wgs84_bounds_from_raster(pre_path) or compute_wgs84_bounds_from_raster(post_path)
 
         return {
             "model_path": str(self.model_path),
             "image_size": [orig_hw[1], orig_hw[0]],
             "inference_input_size": [image_size, image_size],
             "inference_latency_ms": round(latency_ms, 3),
+            "bounds": bounds,
             "per_class_pixel_counts": per_class_counts,
             "total_building_pixels": total_building_pixels,
             "damage_mask_png_base64": encode_png_base64(color_mask),

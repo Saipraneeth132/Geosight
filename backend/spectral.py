@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import rasterio
 from PIL import Image
+from rasterio.warp import transform_bounds
 
 # Sentinel-2 L2A surface reflectance scaling factor.
 S2_SCALE = 0.0001
@@ -20,6 +21,16 @@ def _to_float_reflectance(arr: np.ndarray) -> np.ndarray:
     data = arr.astype(np.float32) * S2_SCALE
     # Clamp obvious nodata/invalid extremes conservatively.
     return np.clip(data, 0.0, 1.5)
+
+
+def compute_wgs84_bounds(meta: dict[str, Any]) -> list[list[float]]:
+    """Return Leaflet-style WGS84 bounds [[south, west], [north, east]]."""
+    if not meta.get("crs"):
+        raise ValueError("Cannot compute WGS84 bounds: GeoTIFF CRS is missing.")
+
+    left, bottom, right, top = meta["bounds"]
+    west, south, east, north = transform_bounds(meta["crs"], "EPSG:4326", left, bottom, right, top, densify_pts=21)
+    return [[float(south), float(west)], [float(north), float(east)]]
 
 
 def load_multiband_geotiff(path: str | Path) -> dict[str, Any]:
@@ -43,6 +54,7 @@ def load_multiband_geotiff(path: str | Path) -> dict[str, Any]:
             "bounds": [src.bounds.left, src.bounds.bottom, src.bounds.right, src.bounds.top],
             "descriptions": descriptions,
         }
+        meta["bounds_wgs84"] = compute_wgs84_bounds(meta)
 
     # Assume band order red, green, blue, nir when descriptions are missing.
     if descriptions[:4] == ["red", "green", "blue", "nir"]:
@@ -216,6 +228,7 @@ def analyze_spectral_pair(
     return {
         "pre": pre["meta"],
         "post": post["meta"],
+        "bounds": pre["meta"]["bounds_wgs84"],
         "summary": {
             "pixel_area_sq_km": pixel_area_sq_km,
             "pixel_resolution_m": pre["meta"]["resolution"],
