@@ -1,20 +1,23 @@
 ﻿# GeoSight
 
-GeoSight is a geospatial damage-intelligence dashboard for Sentinel-2 flood and change analysis. It combines a FastAPI backend, Rasterio-based spectral processing, ONNX Runtime inference, and a React + Leaflet frontend (Esri World Imagery basemap).
+GeoSight is a Sentinel-2 spectral analysis and geospatial visualization dashboard for flood and change detection. It combines a FastAPI backend, Rasterio-based spectral processing, ONNX Runtime inference, and a React + Leaflet frontend (Esri World Imagery basemap).
 
 ![GeoSight dashboard](docs/dashboard.png)
 
 ## What It Does
 
 - **Radiometric spectral engine (real calculations):** Loads 4-band Sentinel-2 L2A GeoTIFFs (`red`, `green`, `blue`, `nir`), applies L2A reflectance scaling (`DN * 0.0001`), computes true radiometric `NDVI = (NIR - Red) / (NIR + Red + 1e-8)` and `NDWI = (Green - NIR) / (Green + NIR + 1e-8)`, derives pre/post deltas (`ΔNDVI`, `ΔNDWI`), and calculates flooded / vegetation-loss areas from raster pixel resolution.
-- **ONNX Siamese U-Net pipeline:** Runs a PyTorch-exported Siamese U-Net (ONNX Runtime) on aligned pre/post RGB inputs to produce a 5-class damage mask (`background`, `no-damage`, `minor-damage`, `major-damage`, `destroyed`), GeoJSON polygons, per-class pixel counts, and inference latency (ms).
 - **FastAPI endpoints:** Serves analysis APIs (`/api/health`, `/api/samples`, `/api/analyze/spectral`, `/api/analyze/damage`) with WGS84 bounds for map overlay alignment.
 - **React + Leaflet dashboard:** Dark geospatial UI with dataset selection/upload, Esri World Imagery basemap, layer toggles, opacity control, damage polygon popups, and telemetry KPIs.
+- **ONNX Siamese U-Net integration demo:** Loads a PyTorch-exported Siamese U-Net via ONNX Runtime to run an end-to-end pre/post inference pipeline (5-class mask, GeoJSON polygons, per-class pixel counts, latency). The bundled weights are **untrained** — see the honest note below.
 
-## Honest Note on Model Weights
+## Honest Positioning (read before citing results)
 
-- **Sentinel-2 spectral metrics are real radiometric calculations** (computed from the actual Sentinel-2 band values and geotransform pixel area).
-- **`weights/damage_unet.onnx` currently uses deterministic seeded (untrained) weights** for end-to-end validation and CPU latency profiling. With the bundled sample, the exported untrained model assigns all **262,144 pixels** to `no-damage` (no real building-damage training has been performed yet).
+**Verified / real:** The Sentinel-2 spectral metrics (NDVI, NDWI, deltas, flooded and vegetation-loss areas) are genuine radiometric calculations computed from actual band values and geotransform pixel area, with pixel-level alignment checks.
+
+**NOT a trained damage-detection model:** `weights/damage_unet.onnx` is exported from deterministically seeded (untrained) weights. No labeled damage-detection training has been performed. With the bundled sample, the untrained model assigns all pixels to `no-damage`. The ONNX path is an **integration / architecture demo** that proves the pre→post→ONNX→mask→GeoJSON pipeline works end-to-end; its outputs are placeholder inference and must not be interpreted as real building-damage results.
+
+**Unvalidated heuristics:** The flooded / vegetation-loss masks use hard-coded thresholds (`post_ndwi > 0.10` and `delta_ndwi > 0.05` for flooding; `delta_ndvi < -0.10` and `pre_ndvi > 0.2` for vegetation loss). These are unvalidated rule-of-thumb thresholds, not benchmarks measured against a labeled dataset.
 
 ## Bundled Test Data
 
@@ -23,7 +26,7 @@ GeoSight is a geospatial damage-intelligence dashboard for Sentinel-2 flood and 
 | `samples/sentinel_pre.tif` | `S2B_44QMD_20240429_0_L2A` | 2024-04-29 | 0.003% |
 | `samples/sentinel_post.tif` | `S2A_44QMD_20241001_0_L2A` | 2024-10-01 | 15.58% |
 
-## Verified Output (Bundled Sentinel-2 Pair)
+## Verified Output (Bundled Sentinel-2 Pair — spectral metrics only)
 
 | Metric | Value |
 |---|---:|
@@ -32,7 +35,8 @@ GeoSight is a geospatial damage-intelligence dashboard for Sentinel-2 flood and 
 | Vegetation loss area | 4.2647 km² (42,647 px) |
 | Mean ΔNDVI | -0.0352 |
 | Mean ΔNDWI | +0.1014 |
-| ONNX CPU inference latency | ~425–509 ms |
+
+ONNX CPU inference latency is reported per request (~425–509 ms on the bundled sample) but reflects the untrained demo model.
 
 ## Quickstart (PowerShell)
 
@@ -70,3 +74,7 @@ python ml/fetch_sentinel_sample.py --post-start 2024-09-01 --post-end 2024-10-31
 - `tests/` - pytest pipeline/API tests
 - `experiments/` - archived prototypes / legacy reference code
 - `docs/` - documentation assets (dashboard screenshot)
+
+## License
+
+GeoSight's original code is provided under the MIT License (see `LICENSE.md`). Third-party components retain their own licenses: the `LICENSE.md` file also reproduces the xView2-baseline (CMU, BSD-3) notice for reference only, because portions of the damage-model architecture were derived from that baseline. The xView2-baseline text does **not** license GeoSight itself.

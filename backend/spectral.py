@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -10,10 +12,14 @@ import rasterio
 from PIL import Image
 from rasterio.warp import transform_bounds
 
+logger = logging.getLogger(__name__)
+
 # Sentinel-2 L2A surface reflectance scaling factor.
 S2_SCALE = 0.0001
 
 INDEX_RANGE = (-1.0, 1.0)
+
+EXPECTED_BAND_NAMES = ["red", "green", "blue", "nir"]
 
 
 def _to_float_reflectance(arr: np.ndarray) -> np.ndarray:
@@ -42,6 +48,7 @@ def load_multiband_geotiff(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"Expected at least 4 bands (red,green,blue,nir), got {data.shape[0]} in {path}")
         descriptions = [d.lower() if isinstance(d, str) else None for d in (src.descriptions or ())]
         transform = src.transform
+        nodata = src.nodata
         meta = {
             "path": str(path),
             "width": src.width,
@@ -53,21 +60,46 @@ def load_multiband_geotiff(path: str | Path) -> dict[str, Any]:
             "resolution": [abs(transform.a), abs(transform.e)],
             "bounds": [src.bounds.left, src.bounds.bottom, src.bounds.right, src.bounds.top],
             "descriptions": descriptions,
+            "nodata": nodata,
         }
         meta["bounds_wgs84"] = compute_wgs84_bounds(meta)
 
-    # Assume band order red, green, blue, nir when descriptions are missing.
-    if descriptions[:4] == ["red", "green", "blue", "nir"]:
+    # Band-order resolution: honor explicit band descriptions; otherwise fall back
+    # to position (band 1=red, 2=green, 3=blue, 4=nir) and log the assumption.
+    if descriptions[:4] == EXPECTED_BAND_NAMES:
+        band_order = "descriptions"
         red, green, blue, nir = data[0], data[1], data[2], data[3]
     else:
+        band_order = "positional-fallback"
+        logger.warning(
+            "Band descriptions %r do not match %r; assuming positional order "
+            "(band1=red, band2=green, band3=blue, band4=nir) for %s. "
+            "Verify band order before interpreting indices.",
+            descriptions,
+            EXPECTED_BAND_NAMES,
+            path,
+        )
         red, green, blue, nir = data[0], data[1], data[2], data[3]
+
+    # Apply nodata mask: where nodata is set, force reflectance to NaN so indices
+    # exclude invalid pixels rather than treating them as real values.
+    nodata_mask = None
+    if nodata is not None:
+        nodata_mask = (data[:4] == nodata).any(axis=0)
+
+    def _apply_nodata(arr: np.ndarray) -> np.ndarray:
+        out = _to_float_reflectance(arr)
+        if nodata_mask is not None:
+            out = np.where(nodata_mask, np.nan, out)
+        return out
 
     return {
         "meta": meta,
-        "red": _to_float_reflectance(red),
-        "green": _to_float_reflectance(green),
-        "blue": _to_float_reflectance(blue),
-        "nir": _to_float_reflectance(nir),
+        "band_order": band_order,
+        "red": _apply_nodata(red),
+        "green": _apply_nodata(green),
+        "blue": _apply_nodata(blue),
+        "nir": _apply_nodata(nir),
     }
 
 
@@ -183,12 +215,31 @@ def analyze_spectral_pair(
     pre = load_multiband_geotiff(pre_path)
     post = load_multiband_geotiff(post_path)
 
+    # Validate full geospatial alignment: dimensions, CRS, transform, and resolution.
+    # Checking only width/height/CRS is insufficient: two rasters can share those yet
+    # be offset by a fraction of a pixel or differ in resolution, which silently
+    # corrupts pixel-wise delta indices.
     for key in ("width", "height", "crs"):
         if pre["meta"][key] != post["meta"][key]:
             raise ValueError(
                 f"Pre/post metadata mismatch for {key}: {pre['meta'][key]} != {post['meta'][key]}"
             )
+    if pre["meta"]["transform"] != post["meta"]["transform"]:
+        raise ValueError(
+            "Pre/post geotransform mismatch: rasters are not pixel-aligned. "
+            f"pre={pre['meta']['transform']}, post={post['meta']['transform']}"
+        )
+    if pre["meta"]["resolution"] != post["meta"]["resolution"]:
+        raise ValueError(
+            f"Pre/post resolution mismatch: {pre['meta']['resolution']} != {post['meta']['resolution']}"
+        )
 
+    # Log the band-order resolution used for each scene (transparency for provenance).
+    logger.info("pre band_order=%s descriptions=%s", pre["band_order"], pre["meta"]["descriptions"])
+    logger.info("post band_order=%s descriptions=%s", post["band_order"], post["meta"]["descriptions"])
+
+    # Nodata-aware index computation: nodata pixels (NaN) propagate to NaN indices
+    # and are excluded from statistics and masks.
     pre_ndvi = compute_ndvi(pre["nir"], pre["red"])
     post_ndvi = compute_ndvi(post["nir"], post["red"])
     pre_ndwi = compute_ndwi(pre["green"], pre["nir"])
@@ -198,6 +249,7 @@ def analyze_spectral_pair(
     delta_ndwi = (post_ndwi - pre_ndwi).astype(np.float32)  # positive = water gain
 
     # Masks based on change and post-condition to reduce false positives.
+    # NaN (nodata) comparisons yield False, so invalid pixels are excluded automatically.
     flooded_mask = (post_ndwi > flood_ndwi_threshold) & (delta_ndwi > 0.05)
     vegetation_loss_mask = (delta_ndvi < -vegetation_loss_threshold) & (pre_ndvi > 0.2)
 

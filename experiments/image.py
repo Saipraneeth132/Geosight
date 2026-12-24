@@ -6,6 +6,19 @@ from skimage.util import view_as_blocks
 import matplotlib.pyplot as plt
 from PIL import Image
 import os
+import argparse
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description="Legacy image processing demo (archived).")
+    p.add_argument(
+        "image_path",
+        nargs="?",
+        default="samples/water_body_100_4band_autonir.tif",
+        help="Path to input image (default: samples/water_body_100_4band_autonir.tif).",
+    )
+    return p.parse_args()
+
 
 # ------------------------------------------------------------
 # AUTO-CONVERT JPG/PNG → TIFF
@@ -109,8 +122,8 @@ def show_image(title, img, cmap=None):
 # MAIN PIPELINE
 # ------------------------------------------------------------
 if __name__ == "__main__":
-
-    image_path =  r"C:\Users\Saipraneeth\OneDrive\Desktop\major\water_body_100_ndvi_vis.png"
+    args = parse_args()
+    image_path = args.image_path
 
 
     # Step 1: Auto convert to TIFF

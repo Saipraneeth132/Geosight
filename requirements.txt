@@ -1,16 +1,17 @@
-﻿fastapi
-uvicorn
-python-multipart
-rasterio
-numpy
-pillow
-opencv-python-headless
-torch
-onnxruntime
-pystac-client
-pytest
-pyproj
-scikit-learn
-httpx
-onnx
-onnxscript
+﻿# Core runtime dependencies (pinned to the active development environment).
+# Unused imports were removed: scikit-learn, httpx, onnx, and onnxscript are not
+# imported by backend/ or ml/ (onnxruntime is used instead of onnx directly).
+# opencv-python-headless is retained only because the archived legacy script
+# experiments/image.py imports cv2; it is not part of the core pipeline.
+fastapi==0.168.1
+uvicorn==0.58.0
+python-multipart==0.0.34
+rasterio==1.5.2
+numpy==2.5.5
+pillow==13.0.0
+opencv-python-headless==5.1.0.95
+torch==2.15.0
+onnxruntime==1.32.0
+pystac-client==0.9.1
+pytest==9.2.0
+pyproj==3.8.0

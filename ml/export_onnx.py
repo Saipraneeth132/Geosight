@@ -24,8 +24,9 @@ def export_to_onnx(
 ) -> Path:
     """Export the Siamese U-Net to ONNX.
 
-    If no checkpoint is provided, exports deterministic seeded weights so the
-    pipeline is runnable end-to-end without external assets.
+    If no checkpoint is provided, exports deterministic seeded (untrained) weights so
+    the pipeline is runnable end-to-end without external assets. The exported model is
+    an architecture demo only and is NOT trained or validated for damage detection.
     """
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)

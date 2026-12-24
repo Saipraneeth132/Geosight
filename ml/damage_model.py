@@ -68,7 +68,11 @@ class SmallEncoder(nn.Module):
 
 class SiameseDamageUNet(nn.Module):
     """
-    Siamese U-Net for building damage segmentation.
+    Siamese U-Net architecture for building damage segmentation.
+
+    WARNING: This is an untrained architecture demo. The weights are deterministically
+    seeded (see build_model) and are NOT trained on any labeled damage dataset. Outputs
+    are placeholder inference only and MUST NOT be interpreted as real damage detection.
 
     Inputs:
       - pre:  (B, 3, H, W)
@@ -119,7 +123,11 @@ class SiameseDamageUNet(nn.Module):
 
 
 def build_model(num_classes: int = 5, base: int = 32, seed: int = 42) -> SiameseDamageUNet:
-    """Build a deterministically initialized model (useful when no checkpoint exists)."""
+    """Build a deterministically initialized untrained model.
+
+    No checkpoint is loaded; weights are random but seeded for reproducibility.
+    This is an architecture demo only, not a trained damage-detection model.
+    """
     torch.manual_seed(seed)
     model = SiameseDamageUNet(in_channels=3, num_classes=num_classes, base=base)
     model.eval()

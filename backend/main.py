@@ -156,6 +156,12 @@ async def analyze_damage(
         result = engine.predict(pre_path, post_path)
         # Remove raw numpy mask from API response.
         result.pop("mask", None)
+        result["model_status"] = "untrained_architecture_demo"
+        result["is_trained"] = False
+        result["model_note"] = (
+            "weights/damage_unet.onnx contains deterministic seeded (untrained) weights; "
+            "outputs are placeholder inference, not trained damage detection"
+        )
         return {"status": "ok", "analysis": "damage", "result": result}
     finally:
         if tmpdir is not None:

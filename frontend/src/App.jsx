@@ -599,7 +599,12 @@ export default function App() {
           <div className="panel-block">
             <div className="block-header">
               <h3>Building Damage (Pixel Counts)</h3>
-              <span className="block-sub">ONNX Siamese U-Net</span>
+              <span className="block-sub">ONNX Siamese U-Net — Untrained Architecture Demo</span>
+            </div>
+            <div className="demo-notice">
+              ⚠ The ONNX damage model uses deterministic seeded (untrained) weights.
+              Outputs are placeholder inference for pipeline validation only — not trained
+              damage detection. Do not interpret as real building-damage results.
             </div>
             <div className="damage-list">
               {['background', 'no-damage', 'minor-damage', 'major-damage', 'destroyed'].map((name) => {
