@@ -17,3 +17,5 @@ pytest==9.2.0
 pyproj==3.8.0
 
 httpx
+
+httpx
