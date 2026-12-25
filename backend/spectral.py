@@ -205,6 +205,56 @@ def _rgb_preview(scene: dict[str, Any]) -> np.ndarray:
     return (stretched * 255).astype(np.uint8)
 
 
+def threshold_sweep(
+    pre_path: str | Path,
+    post_path: str | Path,
+    flood_thresholds: tuple[float, ...] = (0.05, 0.10, 0.15),
+    vegetation_thresholds: tuple[float, ...] = (0.05, 0.10, 0.15),
+) -> list[dict[str, Any]]:
+    """Compute flooded / vegetation-loss area at each threshold combination.
+
+    Returns a list of dicts, one per (flood_ndwi_threshold,
+    vegetation_loss_threshold) pair, with real pixel counts and areas.
+    Existing analyze_spectral_pair defaults are unchanged.
+    """
+    pre = load_multiband_geotiff(pre_path)
+    post = load_multiband_geotiff(post_path)
+
+    for key in ("width", "height", "crs", "transform", "resolution"):
+        if pre["meta"][key] != post["meta"][key]:
+            raise ValueError(
+                f"Pre/post metadata mismatch for {key}: {pre['meta'][key]} != {post['meta'][key]}"
+            )
+
+    pre_ndvi = compute_ndvi(pre["nir"], pre["red"])
+    post_ndvi = compute_ndvi(post["nir"], post["red"])
+    pre_ndwi = compute_ndwi(pre["green"], pre["nir"])
+    post_ndwi = compute_ndwi(post["green"], post["nir"])
+
+    delta_ndvi = (post_ndvi - pre_ndvi).astype(np.float32)
+    delta_ndwi = (post_ndwi - pre_ndwi).astype(np.float32)
+
+    pixel_area_sq_km = _pixel_area_sq_km(pre["meta"])
+    results = []
+    for f_thr in flood_thresholds:
+        for v_thr in vegetation_thresholds:
+            flooded_mask = (post_ndwi > f_thr) & (delta_ndwi > 0.05)
+            vegetation_loss_mask = (delta_ndvi < -v_thr) & (pre_ndvi > 0.2)
+            flooded_px = int(np.count_nonzero(flooded_mask))
+            veg_px = int(np.count_nonzero(vegetation_loss_mask))
+            results.append(
+                {
+                    "flood_ndwi_threshold": f_thr,
+                    "vegetation_loss_threshold": v_thr,
+                    "flooded_pixel_count": flooded_px,
+                    "flooded_area_sq_km": round(flooded_px * pixel_area_sq_km, 4),
+                    "vegetation_loss_pixel_count": veg_px,
+                    "vegetation_loss_area_sq_km": round(veg_px * pixel_area_sq_km, 4),
+                }
+            )
+    return results
+
+
 def analyze_spectral_pair(
     pre_path: str | Path,
     post_path: str | Path,

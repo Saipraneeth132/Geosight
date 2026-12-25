@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
 from pathlib import Path
@@ -16,6 +17,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 SAMPLES_DIR = ROOT_DIR / "samples"
 WEIGHTS_DIR = ROOT_DIR / "weights"
 DEFAULT_MODEL_PATH = WEIGHTS_DIR / "damage_unet.onnx"
+EVAL_METRICS_PATH = ROOT_DIR / "eval" / "test_metrics.json"
 
 app = FastAPI(title="GeoSight API", version="0.1.0")
 
@@ -28,6 +30,24 @@ app.add_middleware(
 )
 
 _damage_engine: DamageONNXInference | None = None
+
+
+def _is_trained() -> bool:
+    """Return True only when real trained weights + held-out eval metrics exist.
+
+    Gate requires both:
+      - weights/damage_unet.onnx (trained checkpoint exported to ONNX)
+      - eval/test_metrics.json with is_smoke == False (held-out evaluation)
+    """
+    if not DEFAULT_MODEL_PATH.exists():
+        return False
+    if not EVAL_METRICS_PATH.exists():
+        return False
+    try:
+        metrics = json.loads(EVAL_METRICS_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return metrics.get("is_smoke") is False
 
 
 def get_damage_engine() -> DamageONNXInference:
@@ -156,12 +176,20 @@ async def analyze_damage(
         result = engine.predict(pre_path, post_path)
         # Remove raw numpy mask from API response.
         result.pop("mask", None)
-        result["model_status"] = "untrained_architecture_demo"
-        result["is_trained"] = False
-        result["model_note"] = (
-            "weights/damage_unet.onnx contains deterministic seeded (untrained) weights; "
-            "outputs are placeholder inference, not trained damage detection"
-        )
+        if _is_trained():
+            result["model_status"] = "trained"
+            result["is_trained"] = True
+            result["model_note"] = (
+                "weights/damage_unet.onnx exported from trained checkpoint; "
+                "held-out evaluation metrics in eval/test_metrics.json"
+            )
+        else:
+            result["model_status"] = "untrained_architecture_demo"
+            result["is_trained"] = False
+            result["model_note"] = (
+                "weights/damage_unet.onnx contains deterministic seeded (untrained) weights; "
+                "outputs are placeholder inference, not trained damage detection"
+            )
         return {"status": "ok", "analysis": "damage", "result": result}
     finally:
         if tmpdir is not None:
