@@ -109,13 +109,13 @@ Writes `eval/test_metrics.json` (`is_smoke == False`). This is the gate: once bo
 | Component | Verified value |
 |---|---|
 | Python | 3.14.2 |
-| torch | 2.11.0+cpu |
+| torch | 2.15.0 |
 | onnxruntime | 1.32.0 |
-| rasterio | 1.5.0 |
-| fastapi | 0.115.5 |
+| rasterio | 1.5.2 |
+| fastapi | 0.168.1 |
 | pytest | 9.2.0 |
 
-`requirements.txt` pins are kept as-is; versions above match the installed environment. Do not downgrade unless a package is broken or missing.
+`requirements.txt` pins are kept as-is; versions above match `requirements.txt` exactly. Do not downgrade unless a package is broken or missing.
 
 ## Quickstart (PowerShell)
 
