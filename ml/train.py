@@ -244,7 +244,7 @@ def main() -> None:
         label_path = Path(sample[2]) if isinstance(sample, tuple) else None
         if label_path is None:
             # Subset case: indices point into parent dataset.
-            label_path = Path(train_ds.dataset.samples[train_ds.indices[i]][2])
+            label_path = Path(train_ds.dataset.samples[train_ds.indices[i]][2] if hasattr(train_ds, 'dataset') else train_ds.samples[i][2])
         train_masks.append(np.array(PILImage.open(label_path)))
 
     class_weights = _compute_class_weights(train_masks, N_CLASSES).to(device)
