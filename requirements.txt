@@ -1,6 +1,6 @@
 ﻿# Core runtime dependencies (pinned to the active development environment).
-# Unused imports were removed: scikit-learn, httpx, onnx, and onnxscript are not
-# imported by backend/ or ml/ (onnxruntime is used instead of onnx directly).
+# httpx is required by FastAPI TestClient used in tests/test_pipeline.py.
+# onnx is used by torch ONNX export in CI/tests; onnxruntime is used for inference.
 # opencv-python-headless is retained only because the archived legacy script
 # experiments/image.py imports cv2; it is not part of the core pipeline.
 fastapi==0.168.1
@@ -15,12 +15,6 @@ onnxruntime==1.32.0
 pystac-client==0.9.1
 pytest==9.2.0
 pyproj==3.8.0
-
-httpx
-
-httpx
-
-httpx
 
 httpx
 
