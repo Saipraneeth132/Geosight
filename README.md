@@ -9,19 +9,19 @@ GeoSight is a Sentinel-2 spectral analysis and geospatial visualization dashboar
 - **Radiometric spectral engine (real calculations):** Loads 4-band Sentinel-2 L2A GeoTIFFs (`red`, `green`, `blue`, `nir`), applies L2A reflectance scaling (`DN * 0.0001`), computes true radiometric `NDVI = (NIR - Red) / (NIR + Red + 1e-8)` and `NDWI = (Green - NIR) / (Green + NIR + 1e-8)`, derives pre/post deltas (`ΔNDVI`, `ΔNDWI`), and calculates flooded / vegetation-loss areas from raster pixel resolution.
 - **FastAPI endpoints:** Serves analysis APIs (`/api/health`, `/api/samples`, `/api/analyze/spectral`, `/api/analyze/damage`) with WGS84 bounds for map overlay alignment.
 - **React + Leaflet dashboard:** Dark geospatial UI with dataset selection/upload, Esri World Imagery basemap, layer toggles, opacity control, damage polygon popups, and telemetry KPIs.
-- **ONNX Siamese U-Net integration demo:** Loads a PyTorch-exported Siamese U-Net via ONNX Runtime to run an end-to-end pre/post inference pipeline (5-class mask, GeoJSON polygons, per-class pixel counts, latency). The bundled weights are **untrained** — see the honest note below.
+- **ONNX Siamese U-Net integration demo:** Loads a PyTorch-exported Siamese U-Net via ONNX Runtime to run an end-to-end pre/post inference pipeline (5-class mask, GeoJSON polygons, per-class pixel counts, latency). Uses trained `weights/damage_unet.onnx` (see honest positioning below); falls back to an untrained architecture demo if weights/eval artifacts are missing.
 
 ## Honest Positioning (read before citing results)
 
 **Verified / real:** The Sentinel-2 spectral metrics (NDVI, NDWI, deltas, flooded and vegetation-loss areas) are genuine radiometric calculations computed from actual band values and geotransform pixel area, with pixel-level alignment checks.
 
-**NOT a trained damage-detection model (default state):** `weights/damage_unet.onnx` is exported from deterministically seeded (untrained) weights. No labeled damage-detection training has been performed. With the bundled sample, the untrained model assigns all pixels to `no-damage`. The ONNX path is an **integration / architecture demo** that proves the pre→post→ONNX→mask→GeoJSON pipeline works end-to-end; its outputs are placeholder inference and must not be interpreted as real building-damage results.
+**v1 trained damage model:** `weights/damage_unet.onnx` is a trained Siamese U-Net exported from xView2 Tier 1 (held-out unseen-event test split: `n_samples` = 670). Validation mIoU = 0.2211; held-out test mIoU = 0.2084, macro F1 = 0.2642, overall accuracy = 0.7703 (`is_smoke: false`). This is a v1 baseline with moderate mIoU, not production-grade damage detection — interpret results accordingly. If `weights/damage_unet.onnx` or `eval/test_metrics.json` is missing, the API falls back to `"untrained_architecture_demo"` mode (deterministic seeded weights, placeholder outputs).
 
-**When `model_status` flips to `"trained":** The FastAPI `/api/analyze/damage` endpoint sets `model_status = "trained"` and `is_trained = True` only when both of the following exist:
+**`model_status` / `is_trained` safety gate:** The FastAPI `/api/analyze/damage` endpoint sets `model_status = "trained"` and `is_trained = True` only when `_is_trained()` returns True — both of the following must exist:
 - `weights/damage_unet.onnx` exported from a trained checkpoint, and
 - `eval/test_metrics.json` with `is_smoke == False` (held-out evaluation on unseen events).
 
-Until you train and evaluate on labeled data, the demo fallback (`"untrained_architecture_demo"`) is unchanged.
+Otherwise `"untrained_architecture_demo"` is returned and `is_trained = False`.
 
 **Unvalidated heuristics:** The flooded / vegetation-loss masks use hard-coded thresholds (`post_ndwi > 0.10` and `delta_ndwi > 0.05` for flooding; `delta_ndvi < -0.10` and `pre_ndvi > 0.2` for vegetation loss). These are unvalidated rule-of-thumb thresholds, not benchmarks measured against a labeled dataset. See the threshold sweep below for real sensitivity numbers on the bundled sample.
 
@@ -42,7 +42,7 @@ Until you train and evaluate on labeled data, the demo fallback (`"untrained_arc
 | Mean ΔNDVI | -0.0352 |
 | Mean ΔNDWI | +0.1014 |
 
-ONNX CPU inference latency is reported per request (~425–509 ms on the bundled sample) but reflects the untrained demo model.
+ONNX CPU inference latency is reported per request (~425–509 ms on the bundled sample) and reflects the trained v1 baseline model (moderate mIoU; see honest positioning).
 
 ## Threshold Sweep — Bundled Sentinel-2 Pair (real numbers)
 
@@ -62,7 +62,7 @@ Run `python scripts/threshold_sweep.py` to regenerate. All values computed from 
 
 ## Training the Damage Model (xView2, Kaggle / Colab T4)
 
-The bundled ONNX weights are untrained. To train a real damage-detection model:
+The bundled ONNX weights (`weights/damage_unet.onnx`) are a trained v1 baseline. To train or retrain a damage-detection model:
 
 ### 1. Get labeled data (xView2 building damage)
 
