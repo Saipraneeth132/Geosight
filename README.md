@@ -2,7 +2,7 @@
 
 GeoSight is a Sentinel-2 spectral analysis and geospatial visualization dashboard for flood and change detection. It combines a FastAPI backend, Rasterio-based spectral processing, ONNX Runtime inference, and a React + Leaflet frontend (Esri World Imagery basemap).
 
-![GeoSight dashboard](docs/dashboard.png)
+
 
 **Pipeline:** Satellite GeoTIFFs → Alignment/CRS Check (rasterio) → Spectral Diff (NDVI/NDWI) + Siamese U-Net (ONNX Runtime) → Georeferenced GeoJSON Polygons → FastAPI + React/Leaflet UI
 
@@ -32,7 +32,7 @@ GeoSight is a Sentinel-2 spectral analysis and geospatial visualization dashboar
 
 ## Demo / Screenshots
 
-![GeoSight dashboard](docs/dashboard.png) — React + Leaflet dashboard with Esri World Imagery basemap, layer toggles, opacity control, damage polygon popups, and telemetry KPIs.
+![GeoSight dashboard](docs/geosight_dashboard.jpeg) — React + Leaflet dashboard with Esri World Imagery basemap, layer toggles, opacity control, damage polygon popups, and telemetry KPIs.
 
 **`model_status` / `is_trained` safety gate:** The FastAPI `/api/analyze/damage` endpoint sets `model_status = "trained"` and `is_trained = True` only when `_is_trained()` returns True — both of the following must exist:
 - `weights/damage_unet.onnx` exported from a trained checkpoint, and
