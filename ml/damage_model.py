@@ -70,9 +70,10 @@ class SiameseDamageUNet(nn.Module):
     """
     Siamese U-Net architecture for building damage segmentation.
 
-    WARNING: This is an untrained architecture demo. The weights are deterministically
-    seeded (see build_model) and are NOT trained on any labeled damage dataset. Outputs
-    are placeholder inference only and MUST NOT be interpreted as real damage detection.
+    The model is trained when exported from a checkpoint via `ml/export_onnx.py --checkpoint ...`
+    (producing `weights/damage_unet.onnx`). Deterministic seeded initialization applies only
+    when `build_model(...)` is called without a trained checkpoint — that path is an
+    architecture demo and must not be interpreted as real damage detection.
 
     Inputs:
       - pre:  (B, 3, H, W)
@@ -123,10 +124,12 @@ class SiameseDamageUNet(nn.Module):
 
 
 def build_model(num_classes: int = 5, base: int = 32, seed: int = 42) -> SiameseDamageUNet:
-    """Build a deterministically initialized untrained model.
+    """Build the SiameseDamageUNet with deterministic seeded initialization.
 
     No checkpoint is loaded; weights are random but seeded for reproducibility.
-    This is an architecture demo only, not a trained damage-detection model.
+    Use this path for architecture verification / smoke tests only. To load a trained
+    model, export via `ml/export_onnx.py --checkpoint runs/train/best.pt` and run
+    inference with the exported `weights/damage_unet.onnx`.
     """
     torch.manual_seed(seed)
     model = SiameseDamageUNet(in_channels=3, num_classes=num_classes, base=base)

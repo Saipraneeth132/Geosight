@@ -4,6 +4,8 @@ GeoSight is a Sentinel-2 spectral analysis and geospatial visualization dashboar
 
 ![GeoSight dashboard](docs/dashboard.png)
 
+**Pipeline:** Satellite GeoTIFFs → Alignment/CRS Check (rasterio) → Spectral Diff (NDVI/NDWI) + Siamese U-Net (ONNX Runtime) → Georeferenced GeoJSON Polygons → FastAPI + React/Leaflet UI
+
 ## What It Does
 
 - **Radiometric spectral engine (real calculations):** Loads 4-band Sentinel-2 L2A GeoTIFFs (`red`, `green`, `blue`, `nir`), applies L2A reflectance scaling (`DN * 0.0001`), computes true radiometric `NDVI = (NIR - Red) / (NIR + Red + 1e-8)` and `NDWI = (Green - NIR) / (Green + NIR + 1e-8)`, derives pre/post deltas (`ΔNDVI`, `ΔNDWI`), and calculates flooded / vegetation-loss areas from raster pixel resolution.
@@ -15,7 +17,22 @@ GeoSight is a Sentinel-2 spectral analysis and geospatial visualization dashboar
 
 **Verified / real:** The Sentinel-2 spectral metrics (NDVI, NDWI, deltas, flooded and vegetation-loss areas) are genuine radiometric calculations computed from actual band values and geotransform pixel area, with pixel-level alignment checks.
 
-**v1 trained damage model:** `weights/damage_unet.onnx` is a trained Siamese U-Net exported from xView2 Tier 1 (held-out unseen-event test split: `n_samples` = 670). Validation mIoU = 0.2211; held-out test mIoU = 0.2084, macro F1 = 0.2642, overall accuracy = 0.7703 (`is_smoke: false`). This is a v1 baseline with moderate mIoU, not production-grade damage detection — interpret results accordingly. If `weights/damage_unet.onnx` or `eval/test_metrics.json` is missing, the API falls back to `"untrained_architecture_demo"` mode (deterministic seeded weights, placeholder outputs).
+**v1 trained damage model:** `weights/damage_unet.onnx` is a trained Siamese U-Net exported from xView2 Tier 1 (held-out unseen-event test split: `n_samples` = 670). Validation mIoU = 0.2211 (`runs/train/metrics.json`, `best_miou`); held-out test mIoU = 0.2084, macro F1 = 0.2642, overall accuracy = 0.7703 (`eval/test_metrics.json`, `is_smoke: false`). Presented side by side: val mIoU 0.2211 vs test mIoU 0.2084 — this is a **trained baseline**, not production-grade damage detection; interpret results accordingly. Extreme class imbalance (`class_weights` = [0.0035, 0.1576, 0.7255, 0.964, 3.1494] for background/no-damage/minor/major/destroyed) drives weak minority-class IoU (minor-damage 0.0242, destroyed 0.0412 on the held-out test split) — known failure modes. If `weights/damage_unet.onnx` or `eval/test_metrics.json` is missing, the API falls back to `"untrained_architecture_demo"` mode (deterministic seeded weights, placeholder outputs).
+
+**Test-split documentation:** `eval/test_metrics.json` reports `n_samples` = 670 held-out test samples. No per-event split manifest is committed (the xView2 labeled dataset itself is excluded from the repo), so the exact event composition of the 670 samples is `UNVERIFIED` from disk alone; the train/val/test split by disaster event is enforced in `ml/train.py` but the labeled data is not bundled.
+
+**Known Limitations & Next Steps:** single-seed training run (no multi-seed evaluation); inputs are resized to 256×256 before inference (patch-based inference would preserve geometry better); no focal/Dice loss — class reweighting only; minority-class IoU is near zero. Recommended next steps: focal/Dice loss, patch-based sliding-window inference, multi-seed ablation, per-event generalization check.
+
+## Engineering Highlights
+
+- **Geospatial alignment validation** (`backend/spectral.py`): pre/post rasters are checked for matching width, height, CRS, geotransform, and resolution before any delta index is computed — misaligned pairs are rejected, not silently blended.
+- **Real `pytest` coverage** (`tests/test_pipeline.py`): CRS/transform mismatch rejection, nodata NaN propagation, NDVI/NDWI bounds, pixel-area math, and FastAPI endpoint verification (health, samples, spectral, damage).
+- **Deterministic ONNX export + trained-model gate** (`ml/export_onnx.py`, `backend/main.py:_is_trained()`): `model_status = "trained"` only when `weights/damage_unet.onnx` and `eval/test_metrics.json` (`is_smoke == false`) both exist; otherwise falls back to `"untrained_architecture_demo"`.
+- **Reproducible smoke training** (`scripts/generate_synthetic_xview2.py`): generates a tiny synthetic xView2-style dataset so a fresh clone can run `python scripts/generate_synthetic_xview2.py && python ml/train.py --smoke` without external assets.
+
+## Demo / Screenshots
+
+![GeoSight dashboard](docs/dashboard.png) — React + Leaflet dashboard with Esri World Imagery basemap, layer toggles, opacity control, damage polygon popups, and telemetry KPIs.
 
 **`model_status` / `is_trained` safety gate:** The FastAPI `/api/analyze/damage` endpoint sets `model_status = "trained"` and `is_trained = True` only when `_is_trained()` returns True — both of the following must exist:
 - `weights/damage_unet.onnx` exported from a trained checkpoint, and
@@ -42,7 +59,7 @@ Otherwise `"untrained_architecture_demo"` is returned and `is_trained = False`.
 | Mean ΔNDVI | -0.0352 |
 | Mean ΔNDWI | +0.1014 |
 
-ONNX CPU inference latency is reported per request (~425–509 ms on the bundled sample) and reflects the trained v1 baseline model (moderate mIoU; see honest positioning).
+ONNX CPU inference latency is `mean_inference_latency_ms = 420.216` (eval/test_metrics.json); `scripts/bench_latency.py` reports p50=428.372 ms / p95=480.728 ms / mean=433.7 ms on CPU (model size 34.124 MB). Reflects the trained v1 baseline model (moderate mIoU; see honest positioning).
 
 ## Threshold Sweep — Bundled Sentinel-2 Pair (real numbers)
 
@@ -86,6 +103,12 @@ Split by **disaster event**, not by image, to avoid leakage.
 python ml/train.py --data-dir data/xview2 --epochs 2 --batch 2 --smoke
 ```
 
+Generate dummy data first (no external download required):
+```powershell
+python scripts/generate_synthetic_xview2.py
+python ml/train.py --data-dir data/xview2 --epochs 2 --batch 2 --smoke
+```
+
 Writes smoke checkpoint, metrics, and smoke ONNX strictly to `runs/smoke/`. Never touches `weights/damage_unet.onnx`. Does **not** flip `model_status` to trained.
 
 ### 3. Train for real (Kaggle / Colab T4 GPU)
@@ -108,14 +131,14 @@ Writes `eval/test_metrics.json` (`is_smoke == False`). This is the gate: once bo
 
 | Component | Verified value |
 |---|---|
-| Python | 3.14.2 |
+| Python | 3.14.2 (local) / 3.12 (CI) |
 | torch | 2.15.0 |
 | onnxruntime | 1.32.0 |
 | rasterio | 1.5.2 |
 | fastapi | 0.168.1 |
 | pytest | 9.2.0 |
 
-`requirements.txt` pins are kept as-is; versions above match `requirements.txt` exactly. Do not downgrade unless a package is broken or missing.
+`requirements.txt` pins are kept as-is; versions above match `requirements.txt` exactly. CI runs on Python 3.12; local development uses Python 3.14.2. Do not downgrade unless a package is broken or missing.
 
 ## Quickstart (PowerShell)
 

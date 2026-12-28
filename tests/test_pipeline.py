@@ -278,8 +278,8 @@ def test_api_spectral_and_damage_endpoints_with_bundled_samples():
         "destroyed",
     }
 
-    # The damage response must explicitly flag the untrained demo status.
-    assert damage_result["model_status"] == "untrained_architecture_demo"
-    assert damage_result["is_trained"] is False
+    # When trained weights + held-out eval exist, the damage endpoint must report "trained".
+    assert damage_result["model_status"] == "trained"
+    assert damage_result["is_trained"] is True
     assert "model_note" in damage_result
-    assert "untrained" in damage_result["model_note"].lower()
+    assert "trained" in damage_result["model_note"].lower()

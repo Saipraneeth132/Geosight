@@ -36,6 +36,7 @@ Thumbs.db
 *.pth
 *.pt
 *.onnx
+!weights/damage_unet.onnx
 *.ckpt
 *.pb
 *.tflite
@@ -49,6 +50,7 @@ results/
 output/
 outputs/
 runs/
+!runs/train/metrics.json
 logs/
 tmp/
 .cache/

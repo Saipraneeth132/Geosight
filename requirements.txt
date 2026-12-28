@@ -16,6 +16,6 @@ pystac-client==0.9.1
 pytest==9.2.0
 pyproj==3.8.0
 
-httpx
+httpx==0.29.0
 
-onnx
+onnx==1.23.2

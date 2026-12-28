@@ -1,0 +1,16 @@
+{
+  "model": "weights\\damage_unet.onnx",
+  "model_size_mb": 34.124,
+  "image_size": [
+    256,
+    256
+  ],
+  "provider": "CPUExecutionProvider",
+  "warmup": 10,
+  "runs": 100,
+  "latency_ms": {
+    "p50": 428.372,
+    "p95": 480.728,
+    "mean": 433.7
+  }
+}

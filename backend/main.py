@@ -44,7 +44,7 @@ def _is_trained() -> bool:
     if not EVAL_METRICS_PATH.exists():
         return False
     try:
-        metrics = json.loads(EVAL_METRICS_PATH.read_text(encoding="utf-8"))
+        metrics = json.loads(EVAL_METRICS_PATH.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError):
         return False
     return metrics.get("is_smoke") is False
